@@ -27,6 +27,8 @@
   const win = env.window;
   const E = env.engine;
   const now = env.now;
+  /* aniso-lab.js is optional: the page hides its section when the module is absent. */
+  const LAB = env.anisoLab || (win && win.AnisoLab) || null;
 
   const VIEW_W = 480;
   const VIEW_H = 270;
@@ -96,6 +98,13 @@
     lab: null,
     labMs: 0,
     seed: DEFAULT_SEED,
+    texSeed: 7,
+    anisoLab: null,
+    anisoMs: 0,
+    trackLab: null,
+    trackMs: 0,
+    anisoActive: 'trilinear',
+    briefStore: LAB ? LAB.createBriefStore() : null,
     mode: E.SAMPLE_TRILINEAR,
     split: 0.55,
     driver: 'pace',
@@ -200,6 +209,7 @@
       ink: token('ink'),
       inkSoft: token('ink-2'),
       vermilionInk: token('vermilion-ink'),
+      cyanInk: token('cyan-ink'),
       paper: token('paper'),
       paper2: token('paper-2'),
       rule: token('rule'),
@@ -214,6 +224,7 @@
     /* mulberry32, createRace and the ghost format all treat the seed as uint32;
        a ?seed= over 2^32 must normalize here or saved ghosts would never match. */
     state.seed = seed >>> 0;
+    updateShareHash();
     loadBest();
     $('seedNote').textContent = 'Track seed ' + state.seed + (state.best ? '. Ghost saved at ' + formatTime(state.best) + '.' : '. No ghost yet.');
   }
@@ -382,6 +393,10 @@
 
   function setMode(mode) {
     state.mode = mode;
+    if (LAB && mode >= 0 && mode < LAB.ANISO_MODES.length) {
+      state.anisoActive = LAB.ANISO_MODES[mode].key;
+    }
+    updateShareHash();
     const ids = ['modePoint', 'modeBilinear', 'modeTrilinear'];
     for (let i = 0; i < ids.length; i++) {
       $(ids[i]).setAttribute('aria-checked', i === mode ? 'true' : 'false');
@@ -394,6 +409,7 @@
 
   function setSplit(fraction) {
     state.split = E.clamp(fraction, 0, 1);
+    updateShareHash();
     const pct = Math.round(state.split * 100);
     $('split').value = String(pct);
     $('splitValue').textContent = pct + '%';
@@ -1142,13 +1158,12 @@
     }, 2) + '\n';
   }
 
-  function exportLab() {
-    const text = labJson();
+  function downloadText(filename, text, type) {
     if (!text || !win.Blob || !win.URL || !win.URL.createObjectURL) return null;
-    const url = win.URL.createObjectURL(new win.Blob([text], { type: 'application/json' }));
+    const url = win.URL.createObjectURL(new win.Blob([text], { type: type }));
     const a = doc.createElement('a');
     a.href = url;
-    a.download = 'mipmap-filter-lab.json';
+    a.download = filename;
     doc.body.appendChild(a);
     a.click();
     if (a.remove) a.remove();
@@ -1156,10 +1171,364 @@
     return text;
   }
 
+  function exportLab() {
+    return downloadText('mipmap-filter-lab.json', labJson(), 'application/json');
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* anisotropic lab                                                    */
+  /* ---------------------------------------------------------------- */
+
+  function esc(text) {
+    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function anisoColor(key) {
+    const pal = state.palette;
+    const map = { point: pal.vermilion, bilinear: pal.amber, trilinear: pal.cyan, aniso4: pal.cyanInk, aniso8: pal.ink };
+    return rgbString(map[key] || pal.inkSoft);
+  }
+
+  function labModeSpec(key) {
+    for (let i = 0; i < LAB.ANISO_MODES.length; i++) {
+      if (LAB.ANISO_MODES[i].key === key) return LAB.ANISO_MODES[i];
+    }
+    return null;
+  }
+
+  function modeByKey(result, key) {
+    for (let i = 0; i < result.modes.length; i++) {
+      if (result.modes[i].key === key) return result.modes[i];
+    }
+    return null;
+  }
+
+  function shareState() {
+    return {
+      mode: state.anisoActive,
+      textureSeed: state.texSeed,
+      trackSeed: state.seed,
+      splitPct: Math.round(state.split * 100)
+    };
+  }
+
+  /* Keeps the location hash carrying a bookmark of the current lab state so a
+     reload restores it. Sandboxed or file urls can refuse replaceState; the
+     copy button still produces a usable link. */
+  function updateShareHash() {
+    if (!LAB || !win.history || !win.history.replaceState) return;
+    try {
+      win.history.replaceState(null, '', '#' + LAB.encodeBookmark(shareState()));
+    } catch (err) { /* url scheme refused the fragment */ }
+  }
+
+  function shareLink() {
+    const loc = win.location || {};
+    return ((loc.origin || '') + (loc.pathname || '') + (loc.search || '')) + '#' + LAB.encodeBookmark(shareState());
+  }
+
+  function briefPayload() {
+    return {
+      tool: 'mipmap-arcade anisotropic telemetry lab',
+      version: 1,
+      state: {
+        mode: state.anisoActive,
+        textureSeed: state.texSeed,
+        textureSize: TEXTURE_SIZE,
+        trackSeed: state.seed,
+        splitPct: Math.round(state.split * 100)
+      },
+      filters: state.anisoLab,
+      tracks: state.trackLab
+    };
+  }
+
+  function briefKey() {
+    const p = briefPayload();
+    return LAB.canonicalJson(p.state) + '|f' + (p.filters ? 1 : 0) + '|t' + (p.tracks ? 1 : 0);
+  }
+
+  /* One cached digest per state key: the on page fingerprint, the JSON export,
+     the CSV provenance header and the Markdown footer all read it. */
+  function briefEntry() {
+    return state.briefStore.get(briefKey(), briefPayload);
+  }
+
+  function syncDigest() {
+    if (!LAB) return;
+    const has = !!(state.anisoLab || state.trackLab);
+    ['btnAnisoJson', 'btnAnisoCsv', 'btnAnisoMd', 'btnAnisoVerify'].forEach(function (id) {
+      $(id).disabled = !has;
+    });
+    $('anisoDigest').textContent = has
+      ? 'sha256 ' + briefEntry().digest
+      : 'The digest appears after a measurement.';
+  }
+
+  function renderAnisoTable() {
+    const result = state.anisoLab;
+    if (!result) return;
+    const rows = result.modes.map(function (m) {
+      const active = m.key === state.anisoActive;
+      return '<tr data-key="' + m.key + '"' + (active ? ' data-active="true"' : '') + '><th scope="row">' +
+        '<button type="button" class="row-btn" data-mode="' + m.key + '"' + (active ? ' aria-pressed="true"' : '') + '>' +
+        esc(m.name) + '</button></th>' +
+        ['near', 'mid', 'far'].map(function (k) { return '<td>' + fmt(m.rmse[k], 1) + '</td>'; }).join('') +
+        '<td>' + fmt(m.psnr.all, 1) + ' dB</td><td>' + fmt(m.flicker, 1) + '</td></tr>';
+    }).join('');
+    const bandCells = result.bands.map(function (b) { return '<td>' + b.pixels + '</td>'; }).join('');
+    const anisoCells = result.bands.map(function (b) { return '<td>' + fmt(b.meanAnisotropy, 1) + '</td>'; }).join('');
+    $('anisoBody').innerHTML = rows +
+      '<tr class="lab-meta"><th scope="row">Pixels</th>' + bandCells + '<td colspan="2"></td></tr>' +
+      '<tr class="lab-meta"><th scope="row">Anisotropy</th>' + anisoCells + '<td colspan="2"></td></tr>';
+  }
+
+  function selectAnisoMode(key) {
+    if (!LAB) return;
+    const spec = labModeSpec(key);
+    if (!spec) return;
+    state.anisoActive = key;
+    if (spec.engineMode >= 0) setMode(spec.engineMode);
+    if (state.anisoLab) {
+      renderAnisoTable();
+      drawRmseChart();
+    }
+    $('anisoNote').textContent = spec.engineMode >= 0
+      ? spec.name + ' sampling now renders the game.'
+      : spec.name + ' is measured in this table; the game keeps ' + MODE_NAMES[state.mode].toLowerCase() + ' sampling.';
+    updateShareHash();
+    announce(spec.name + ' selected.');
+  }
+
+  function runAnisoLab() {
+    if (!LAB) return null;
+    const t0 = now();
+    state.anisoLab = LAB.measureAnisoAliasing(E, state.pyramid, { texSeed: state.texSeed });
+    state.anisoMs = now() - t0;
+    renderAnisoTable();
+    drawRmseChart();
+    drawFootprintChart();
+    const a8 = modeByKey(state.anisoLab, 'aniso8');
+    const tri = modeByKey(state.anisoLab, 'trilinear');
+    const point = modeByKey(state.anisoLab, 'point');
+    $('anisoNote').textContent = 'Aniso 8x far error ' + fmt(a8.rmse.far, 1) + ' against trilinear ' + fmt(tri.rmse.far, 1) +
+      ' and point ' + fmt(point.rmse.far, 1) + '. Measured in ' + Math.max(0, state.anisoMs).toFixed(0) + ' ms in this tab.';
+    syncDigest();
+    announce('Five mode measurement done.');
+    return state.anisoLab;
+  }
+
+  const RMSE_GROUPS = [
+    { key: 'near', label: 'Near' },
+    { key: 'mid', label: 'Mid' },
+    { key: 'far', label: 'Far' },
+    { key: 'flicker', label: 'Flicker' }
+  ];
+
+  function drawRmseChart() {
+    const box = $('rmseChart');
+    const result = state.anisoLab;
+    const pal = state.palette;
+    if (!result) {
+      box.innerHTML = '';
+      return;
+    }
+    const W = 560;
+    const H = 240;
+    const padL = 42;
+    const padB = 26;
+    const padT = 10;
+    const plotH = H - padB - padT;
+    const plotW = W - padL - 8;
+    let max = 0;
+    result.modes.forEach(function (m) {
+      RMSE_GROUPS.forEach(function (g) {
+        const v = g.key === 'flicker' ? m.flicker : m.rmse[g.key];
+        if (v !== null && v > max) max = v;
+      });
+    });
+    const top = Math.max(5, Math.ceil(max / 5) * 5);
+    const groupW = plotW / RMSE_GROUPS.length;
+    const gap = 2;
+    const bw = Math.min(22, (groupW - 8) / (result.modes.length + 0.5));
+    const inner = result.modes.length * (bw + gap) - gap;
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Luminance error by distance band for the five sampling modes">';
+    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="' + rgbString(pal.paper2) + '"/>';
+    for (let t = 0; t <= top; t += top / 5) {
+      const y = padT + plotH - (t / top) * plotH;
+      s += '<line x1="' + padL + '" y1="' + Math.round(y) + '.5" x2="' + (W - 8) + '" y2="' + Math.round(y) + '.5" stroke="' + rgbString(pal.rule) + '" stroke-width="1"/>';
+      s += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">' + Math.round(t) + '</text>';
+    }
+    RMSE_GROUPS.forEach(function (g, gi) {
+      const gx0 = padL + gi * groupW + (groupW - inner) / 2;
+      result.modes.forEach(function (m, mi) {
+        const v = g.key === 'flicker' ? m.flicker : m.rmse[g.key];
+        if (v === null) return;
+        const bh = (v / top) * plotH;
+        const x = gx0 + mi * (bw + gap);
+        s += '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - bh).toFixed(1) + '" width="' + bw.toFixed(1) +
+          '" height="' + Math.max(1, bh).toFixed(1) + '" fill="' + anisoColor(m.key) + '" data-mode="' + m.key +
+          '" data-band="' + g.key + '" tabindex="0"><title>' + esc(m.name + ' ' + g.label + ' ' + v.toFixed(2)) + '</title></rect>';
+      });
+      s += '<text x="' + (padL + gi * groupW + groupW / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="12" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.ink) + '">' + g.label + '</text>';
+    });
+    s += '</svg>';
+    box.innerHTML = s;
+  }
+
+  function drawFootprintChart() {
+    const box = $('footprintChart');
+    const result = state.anisoLab;
+    const pal = state.palette;
+    if (!result) {
+      box.innerHTML = '';
+      return;
+    }
+    const rows = result.rows;
+    const W = 560;
+    const H = 220;
+    const padL = 42;
+    const padB = 24;
+    const padT = 10;
+    const plotH = H - padB - padT;
+    const plotW = W - padL - 8;
+    let lamMax = 0.001;
+    let anMax = 0.001;
+    rows.forEach(function (r) {
+      if (r.meanLambda !== null && r.meanLambda > lamMax) lamMax = r.meanLambda;
+      if (r.meanAnisotropy !== null && r.meanAnisotropy > anMax) anMax = r.meanAnisotropy;
+    });
+    const px = function (i) { return padL + (rows.length > 1 ? i / (rows.length - 1) : 0) * plotW; };
+    const pyL = function (v) { return padT + plotH - (v / lamMax) * plotH; };
+    const pyA = function (v) { return padT + plotH - (v / anMax) * plotH; };
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Mean lambda and footprint anisotropy per screen row">';
+    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="' + rgbString(pal.paper2) + '"/>';
+    for (let t = 0; t <= 1; t += 0.25) {
+      const y = padT + plotH - t * plotH;
+      s += '<line x1="' + padL + '" y1="' + Math.round(y) + '.5" x2="' + (W - 8) + '" y2="' + Math.round(y) + '.5" stroke="' + rgbString(pal.rule) + '" stroke-width="1"/>';
+    }
+    s += '<text x="' + (padL - 6) + '" y="' + (padT + 4) + '" text-anchor="end" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">' + lamMax.toFixed(1) + '</text>';
+    s += '<text x="' + (padL - 6) + '" y="' + (padT + plotH) + '" text-anchor="end" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">0</text>';
+    const lamPts = [];
+    const anPts = [];
+    rows.forEach(function (r, i) {
+      lamPts.push(px(i).toFixed(1) + ',' + pyL(r.meanLambda || 0).toFixed(1));
+      anPts.push(px(i).toFixed(1) + ',' + pyA(r.meanAnisotropy || 0).toFixed(1));
+    });
+    s += '<polyline points="' + lamPts.join(' ') + '" fill="none" stroke="' + rgbString(pal.cyan) + '" stroke-width="2"/>';
+    s += '<polyline points="' + anPts.join(' ') + '" fill="none" stroke="' + rgbString(pal.vermilion) + '" stroke-width="2"/>';
+    rows.forEach(function (r, i) {
+      if (i % 4 !== 0 && i !== rows.length - 1) return;
+      s += '<circle cx="' + px(i).toFixed(1) + '" cy="' + pyL(r.meanLambda || 0).toFixed(1) + '" r="3" fill="' + rgbString(pal.cyan) +
+        '" data-row="' + r.y + '" data-series="lambda" tabindex="0"><title>Row ' + r.y + ': lambda ' + (r.meanLambda || 0).toFixed(2) + '</title></circle>';
+      s += '<circle cx="' + px(i).toFixed(1) + '" cy="' + pyA(r.meanAnisotropy || 0).toFixed(1) + '" r="3" fill="' + rgbString(pal.vermilion) +
+        '" data-row="' + r.y + '" data-series="anisotropy" tabindex="0"><title>Row ' + r.y + ': anisotropy ' + (r.meanAnisotropy || 0).toFixed(1) + '</title></circle>';
+    });
+    s += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">row ' + rows[0].y + ' (horizon)</text>';
+    s += '<text x="' + (W - 8) + '" y="' + (H - 6) + '" text-anchor="end" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">row ' + rows[rows.length - 1].y + ' (car)</text>';
+    s += '<text x="' + padL + '" y="' + (padT - 2) + '" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">max anisotropy ' + anMax.toFixed(1) + '</text>';
+    s += '</svg>';
+    box.innerHTML = s;
+  }
+
+  function renderTrackTable() {
+    const r = state.trackLab;
+    if (!r) return;
+    $('trackBody').innerHTML = r.seeds.map(function (s) {
+      return '<tr data-seed="' + s.seed + '"><th scope="row">' + s.seed + '</th>' +
+        '<td>' + s.circuitLength.toFixed(0) + ' m</td><td>' + s.maxCurvature.toFixed(4) + '</td>' +
+        '<td>' + kmh(s.peakSpeed) + ' km/h</td><td>' + (s.lapTime === null ? 'dnf' : formatTime(s.lapTime)) + '</td>' +
+        '<td>' + (s.verified ? 'bit exact' : 'failed') + '</td>' +
+        '<td><button type="button" class="row-btn" data-seed="' + s.seed + '">Load</button></td></tr>';
+    }).join('');
+    $('trackNote').textContent = r.allVerified
+      ? 'All ' + r.count + ' ghosts replay to the identical state hash. Compared in ' + Math.max(0, state.trackMs).toFixed(0) + ' ms in this tab.'
+      : 'At least one ghost failed to replay exactly.';
+  }
+
+  function runTrackLab() {
+    if (!LAB) return null;
+    const t0 = now();
+    state.trackLab = LAB.compareTrackSeeds(E, {});
+    state.trackMs = now() - t0;
+    renderTrackTable();
+    syncDigest();
+    announce('Track seeds compared.');
+    return state.trackLab;
+  }
+
+  const BRIEF_KINDS = {
+    json: ['mipmap-telemetry-brief.json', 'application/json', 'json'],
+    csv: ['mipmap-telemetry-brief.csv', 'text/csv', 'csv'],
+    markdown: ['mipmap-telemetry-brief.md', 'text/markdown', 'markdown']
+  };
+
+  function exportBrief(kind) {
+    if (!LAB || !BRIEF_KINDS[kind]) return null;
+    const entry = briefEntry();
+    const spec = BRIEF_KINDS[kind];
+    return downloadText(spec[0], entry[spec[2]], spec[1]);
+  }
+
+  /* Verifies the canonical digest, then mutates one field and shows the stamped
+     digest catches it. The tampered copy never leaves this function. */
+  function verifyBrief() {
+    if (!LAB) return null;
+    const entry = briefEntry();
+    const good = LAB.verifyReport(entry.json);
+    const parsed = JSON.parse(entry.json);
+    parsed.state.splitPct = parsed.state.splitPct === 100 ? 99 : parsed.state.splitPct + 1;
+    const bad = LAB.verifyReport(LAB.canonicalJson(parsed) + '\n');
+    $('verifyNote').textContent = (good.ok ? 'Digest verified. ' : 'Digest mismatch. ') +
+      (bad.ok ? 'A tampered copy passed, which should not happen.' : 'A one-field tampered copy was rejected.');
+    return { verified: good.ok, tamperRejected: !bad.ok, digest: entry.digest };
+  }
+
+  function copyShareLink() {
+    if (!LAB) return null;
+    const link = shareLink();
+    if (win.navigator && win.navigator.clipboard && win.navigator.clipboard.writeText) {
+      try {
+        win.navigator.clipboard.writeText(link).then(function () {}, function () {});
+      } catch (err) { /* clipboard refused; the link is still shown */ }
+      $('verifyNote').textContent = 'Share link copied to the clipboard.';
+    } else {
+      $('verifyNote').textContent = 'Share link: ' + link;
+    }
+    return link;
+  }
+
+  function runSelfTestsUi() {
+    if (!LAB) return null;
+    const r = LAB.runSelfTests(E);
+    $('selfTestList').innerHTML = r.results.map(function (t) {
+      return '<li data-pass="' + t.pass + '"><span class="selftest-name">' + esc(t.name) + '</span> ' +
+        '<span class="selftest-detail">' + esc(t.detail) + '</span></li>';
+    }).join('');
+    $('selfTestNote').textContent = r.passed + ' of ' + r.total + ' passing.';
+    announce('Self tests: ' + r.passed + ' of ' + r.total + ' passing.');
+    return r;
+  }
+
   function start() {
     state.reducedMotion = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     state.palette = readPalette();
-    state.pyramid = E.buildMipmapPyramid(E.generateDetailTexture(TEXTURE_SIZE, 7));
+
+    /* A bookmark decodes before the pyramid exists so the texture seed applies;
+       a malformed or hostile hash decodes to null and is ignored. */
+    const params = new URLSearchParams(win.location && win.location.search ? win.location.search : '');
+    const wanted = parseInt(params.get('seed'), 10);
+    let bookmark = null;
+    if (LAB && win.location && typeof win.location.hash === 'string') {
+      bookmark = LAB.decodeBookmark(win.location.hash);
+    }
+    if (bookmark) {
+      state.texSeed = bookmark.textureSeed;
+      state.anisoActive = bookmark.mode;
+      state.split = bookmark.splitPct / 100;
+    }
+
+    state.pyramid = E.buildMipmapPyramid(E.generateDetailTexture(TEXTURE_SIZE, state.texSeed));
     state.target = E.createRenderTarget(VIEW_W, VIEW_H);
     const canvas = $('view');
     canvas.width = VIEW_W;
@@ -1171,11 +1540,14 @@
     }
     imageData = ctx.createImageData(VIEW_W, VIEW_H);
 
-    const params = new URLSearchParams(win.location && win.location.search ? win.location.search : '');
-    const wanted = parseInt(params.get('seed'), 10);
-    buildTrack(wanted > 0 ? wanted : DEFAULT_SEED);
+    buildTrack(bookmark ? bookmark.trackSeed : (wanted > 0 ? wanted : DEFAULT_SEED));
     newRace('pace', true);
-    setMode(E.SAMPLE_TRILINEAR);
+    const spec = bookmark ? labModeSpec(bookmark.mode) : null;
+    setMode(spec && spec.engineMode >= 0 ? spec.engineMode : E.SAMPLE_TRILINEAR);
+    if (spec && spec.engineMode < 0) {
+      state.anisoActive = spec.key;
+      updateShareHash();
+    }
     setSplit(state.split);
     syncSoundUi();
 
@@ -1220,6 +1592,46 @@
       newRace(state.driver);
     });
 
+    if (LAB) {
+      $('btnAniso').addEventListener('click', runAnisoLab);
+      $('btnTracks').addEventListener('click', runTrackLab);
+      $('anisoBody').addEventListener('click', function (event) {
+        const key = event.target && event.target.dataset ? event.target.dataset.mode : null;
+        if (key) selectAnisoMode(key);
+      });
+      $('trackBody').addEventListener('click', function (event) {
+        const seed = event.target && event.target.dataset ? event.target.dataset.seed : null;
+        if (seed !== null && seed !== undefined) {
+          buildTrack(Number(seed));
+          newRace(state.driver);
+          announce('Track seed ' + state.seed + ' loaded.');
+        }
+      });
+      $('rmseChart').addEventListener('click', function (event) {
+        const key = event.target && event.target.dataset ? event.target.dataset.mode : null;
+        if (key) selectAnisoMode(key);
+      });
+      $('footprintChart').addEventListener('click', function (event) {
+        const d = event.target && event.target.dataset ? event.target.dataset : null;
+        if (!d || d.row === undefined || !state.anisoLab) return;
+        const row = state.anisoLab.rows.find(function (r) { return r.y === Number(d.row); });
+        if (row) {
+          $('anisoNote').textContent = 'Row ' + row.y + ' reads mean lambda ' + (row.meanLambda || 0).toFixed(2) +
+            ' with a footprint ' + (row.meanAnisotropy || 0).toFixed(1) + ' times longer than wide.';
+        }
+      });
+      $('btnAnisoJson').addEventListener('click', function () { exportBrief('json'); });
+      $('btnAnisoCsv').addEventListener('click', function () { exportBrief('csv'); });
+      $('btnAnisoMd').addEventListener('click', function () { exportBrief('markdown'); });
+      $('btnAnisoLink').addEventListener('click', copyShareLink);
+      $('btnAnisoVerify').addEventListener('click', verifyBrief);
+      $('btnSelfTest').addEventListener('click', runSelfTestsUi);
+      syncDigest();
+    } else {
+      $('aniso').hidden = true;
+      $('navAniso').hidden = true;
+    }
+
     /* one real step so every readout starts from a drawn frame */
     renderView();
     updateUi(UI_INTERVAL);
@@ -1255,6 +1667,18 @@
     composite: composite,
     runLab: runLab,
     labJson: labJson,
-    exportLab: exportLab
+    exportLab: exportLab,
+    hasAnisoLab: !!LAB,
+    runAnisoLab: runAnisoLab,
+    runTrackLab: runTrackLab,
+    selectAnisoMode: selectAnisoMode,
+    briefEntry: briefEntry,
+    shareState: shareState,
+    shareLink: shareLink,
+    copyShareLink: copyShareLink,
+    exportBrief: exportBrief,
+    verifyBrief: verifyBrief,
+    runSelfTestsUi: runSelfTestsUi,
+    downloadText: downloadText
   };
 }));

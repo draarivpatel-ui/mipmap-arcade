@@ -1511,7 +1511,7 @@
     const lx = Math.hypot(dudx * base.width, dvdx * base.height);
     const ly = Math.hypot(dudy * base.width, dvdy * base.height);
     const anisotropy = Math.max(lx, ly) / Math.max(Math.min(lx, ly), 1e-9);
-    return { lambda: lambda, anisotropy: anisotropy };
+    return { lambda: lambda, anisotropy: anisotropy, dudx: dudx, dvdx: dvdx, dudy: dudy, dvdy: dvdy };
   }
 
   function labGroundUv(cfg, camX, sx, sy) {
@@ -1707,6 +1707,7 @@
     replayRace: replayRace,
     LAB_DEFAULTS: LAB_DEFAULTS,
     labPixelFootprint: labPixelFootprint,
+    labGroundUv: labGroundUv,
     measureFilterAliasing: measureFilterAliasing
   };
 }));

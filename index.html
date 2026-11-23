@@ -35,6 +35,7 @@
       <a href="#arcade">Play</a>
       <a href="#how">How it works</a>
       <a href="#lab">Filter lab</a>
+      <a href="#aniso" id="navAniso">Aniso lab</a>
       <a href="#honesty">Notes</a>
       <a href="https://github.com/draarivpatel-ui/mipmap-arcade" rel="noopener">Source</a>
     </nav>
@@ -209,6 +210,90 @@
       </div>
       <p class="panel-note" id="labNote">Not measured yet.</p>
     </section>
+
+    <section id="aniso" class="lab aniso" aria-labelledby="h-aniso">
+      <div class="lab-head">
+        <h2 id="h-aniso" class="section-title">Anisotropic lab</h2>
+        <div class="button-row">
+          <button type="button" class="btn btn-primary" id="btnAniso">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 17 9 11l4 4 8-8M15 7h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Measure five modes</span>
+          </button>
+          <button type="button" class="btn" id="btnTracks">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 18c4-9 12-9 16-3M4 18h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span>Compare five tracks</span>
+          </button>
+        </div>
+      </div>
+      <div class="lab-grid">
+        <figure class="lab-figure">
+          <div id="rmseChart" class="svg-chart" role="img" aria-label="Grouped bar chart of luminance error for point, bilinear, trilinear and two anisotropic modes in the near, mid and far bands, plus frame to frame flicker. Lower is better."></div>
+          <ul class="key" aria-label="Chart key">
+            <li><span class="swatch swatch-vermilion"></span>Point</li>
+            <li><span class="swatch swatch-amber"></span>Bilinear</li>
+            <li><span class="swatch swatch-cyan"></span>Trilinear</li>
+            <li><span class="swatch swatch-cyan-ink"></span>Aniso 4x</li>
+            <li><span class="swatch swatch-ink"></span>Aniso 8x</li>
+          </ul>
+        </figure>
+        <div class="lab-table-wrap">
+          <table class="lab-table">
+            <caption class="sr-only">Root mean square luminance error by distance band, peak signal to noise ratio, and flicker for each of the five sampling modes</caption>
+            <thead>
+              <tr><th scope="col">Mode</th><th scope="col">Near</th><th scope="col">Mid</th><th scope="col">Far</th><th scope="col">PSNR</th><th scope="col">Flicker</th></tr>
+            </thead>
+            <tbody id="anisoBody">
+              <tr><td colspan="6">Not measured yet.</td></tr>
+            </tbody>
+          </table>
+          <p class="lab-method"><span class="data-badge">Computed in this tab</span> The same 128 by 72 ground plane and 8 by 8 supersampled reference as the filter lab, extended with two anisotropic modes that place taps along the long axis of each pixel footprint and read the trilinear level the short axis selects. Picking a mode row applies it where the game supports it.</p>
+          <p class="panel-note" id="anisoNote">Anisotropic modes are measured here; the game renders point, bilinear and trilinear.</p>
+        </div>
+      </div>
+      <div class="aniso-sub">
+        <h3 id="h-aniso-rows">Footprint by screen row</h3>
+        <div id="footprintChart" class="svg-chart" role="img" aria-label="Line chart of mean lambda and mean footprint anisotropy for each screen row, showing footprints stretching toward the horizon."></div>
+        <ul class="key" aria-label="Chart key">
+          <li><span class="swatch swatch-cyan"></span>Lambda</li>
+          <li><span class="swatch swatch-vermilion"></span>Anisotropy</li>
+        </ul>
+      </div>
+      <div class="aniso-sub">
+        <h3 id="h-aniso-tracks">Track seeds</h3>
+        <div class="lab-table-wrap">
+          <table class="lab-table">
+            <caption class="sr-only">Deterministic pace car runs on five track seeds with run length encoded ghost replay verification</caption>
+            <thead>
+              <tr><th scope="col">Seed</th><th scope="col">Length</th><th scope="col">Max curve</th><th scope="col">Peak</th><th scope="col">Lap time</th><th scope="col">Ghost</th><th scope="col"><span class="sr-only">Action</span></th></tr>
+            </thead>
+            <tbody id="trackBody">
+              <tr><td colspan="7">Not compared yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="panel-note" id="trackNote">Each seed runs a bounded 120 hertz pace car series, then the encoded ghost must replay to the identical state hash.</p>
+      </div>
+      <div class="aniso-sub">
+        <h3 id="h-aniso-export">Audited export</h3>
+        <div class="export-bar">
+          <button type="button" class="btn" id="btnAnisoJson" disabled>JSON</button>
+          <button type="button" class="btn" id="btnAnisoCsv" disabled>CSV</button>
+          <button type="button" class="btn" id="btnAnisoMd" disabled>Markdown</button>
+          <button type="button" class="btn" id="btnAnisoLink">Copy share link</button>
+          <button type="button" class="btn" id="btnAnisoVerify" disabled>Verify digest</button>
+        </div>
+        <p class="panel-note digest" id="anisoDigest">The digest appears after a measurement.</p>
+        <p class="panel-note" id="verifyNote"></p>
+      </div>
+      <div class="aniso-sub">
+        <h3 id="h-aniso-tests">Self tests</h3>
+        <div class="button-row selftest-row">
+          <button type="button" class="btn" id="btnSelfTest"><span>Run self tests</span></button>
+        </div>
+        <ol id="selfTestList" class="selftest-list"></ol>
+        <p class="panel-note" id="selfTestNote">Not run yet.</p>
+      </div>
+    </section>
     <div class="announcer" id="announcer" role="status" aria-live="polite"></div>
 
     <section id="how" class="how" aria-labelledby="h-how">
@@ -244,6 +329,7 @@
   </footer>
 
   <script src="engine.js"></script>
+  <script src="aniso-lab.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

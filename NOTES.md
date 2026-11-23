@@ -15,11 +15,18 @@ Hack Club Mipmap (https://mipmap.hackclub.com/, read on 2026-10-25) is a program
 
 ## What was verified
 
-On the current version (2026-11-15, after the filter lab was added):
+On the current version (2026-11-22, after the anisotropic lab was added):
 
-- `node --test` runs 210 tests (engine, filter lab and DOM smoke). All pass.
-- `hark_honesty_and_defect_harness.py --audit` reports 0 violations.
-- The page, including the filter lab, was loaded in headless Chrome at 1440, 768 and 390 pixels wide with no console errors and no horizontal page overflow.
+- `npm test` (which runs `node --test`) runs 409 tests across five files: `engine.test.js` (133), `aniso-lab.test.js` (175), `dom-smoke.test.js` (71), `wcag-shortcuts.test.js` (18), `filter-lab.test.js` (12). All pass under `nice -n 15`.
+- `hark_honesty_and_defect_harness.py --audit` reports 0 violations across 14 files, and a byte-level scan finds 0 em/en dashes.
+- A zero-dependency CDP audit in headless Chromium (`--headless=new --mute-audio`, throwaway profile) at 1440x900 and 390x844 found no console errors, no page exceptions, no failed or external requests (25 requests, all same-origin) and no horizontal overflow.
+- At both sizes, real dispatched pointer clicks hit the intended controls: Measure five modes fills the comparator table and both charts, a point row applies point sampling, an aniso8 row highlights the aniso selection while the playable mode stays put, a bilinear chart bar applies bilinear, a footprint chart marker prints its row detail, Compare five tracks fills all five rows, a Load button sets track seed 42, Verify digest reports `Digest verified. A one-field tampered copy was rejected.`, and the self-test button reports `20 of 20 passing.` with 20 list items. On mobile, three clicks had to be retried once because the first `scrollIntoView` call undershot; the second attempt at the corrected position landed every time.
+- A real `Page.reload` (not a hash-only navigation) restores every field in a `#ma=` bookmark: mode, texture seed, track seed and split. An aniso8 bookmark keeps the aniso row selected while the game stays playable in the prior mode, and a second bookmark of point/mode 0/tex 3/seed 7/split 40 also round-tripped.
+- The five-mode numbers on the README come from `measureAnisoAliasing` on the built-in detail texture (seed 7, 256 px): point 10.5/15.4/30.2 RMSE, bilinear 5.8/9.4/26.4, trilinear 5.8/9.4/10.9, aniso4 5.8/3.4/8.8, aniso8 5.8/3.3/6.9; PSNR all 22.2/24.4/28.9/32.8/34.0 dB; flicker 15.5/7.8/5.0/4.8/4.7.
+
+On the 2026-11-15 version, before the anisotropic lab existed (superseded by the above):
+
+- `node --test` ran 210 tests at the time; the filter lab was loaded headless at three widths with no console errors or overflow.
 
 On the original 2026-10-25 version, before the filter lab existed (not rerun since):
 

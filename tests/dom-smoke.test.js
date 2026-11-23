@@ -74,9 +74,10 @@ test('element ids are unique and the app only asks for ids that exist', () => {
 
 test('scripts are local and load the engine before the app', () => {
   const scripts = Array.from(html.matchAll(/<script[^>]*src="([^"]+)"/g)).map((m) => m[1]);
-  assert.deepEqual(scripts, ['engine.js', 'app.js']);
+  assert.deepEqual(scripts, ['engine.js', 'aniso-lab.js', 'app.js']);
   assert.equal((html.match(/<script(?![^>]*src=)/g) || []).length, 0);
-  assert.ok(html.indexOf('engine.js') < html.indexOf('app.js'));
+  assert.ok(html.indexOf('engine.js') < html.indexOf('aniso-lab.js'));
+  assert.ok(html.indexOf('aniso-lab.js') < html.indexOf('app.js'));
 });
 
 test('the page makes no outside requests for assets', () => {
