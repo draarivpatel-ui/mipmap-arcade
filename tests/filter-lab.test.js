@@ -118,3 +118,14 @@ test('lab: a band with zero pixels reports null rmse and psnr, not Infinity', ()
     assert.equal(m.psnr.far, null, m.name + ' psnr.far');
   }
 });
+
+test('lab: fractional pixel, sample and frame counts are rejected instead of skewing means', () => {
+  assert.throws(() => E.measureFilterAliasing(detail, Object.assign({}, FAST, { width: 64.5 })), RangeError);
+  assert.throws(() => E.measureFilterAliasing(detail, Object.assign({}, FAST, { height: 36.5 })), RangeError);
+  assert.throws(() => E.measureFilterAliasing(detail, Object.assign({}, FAST, { supersample: 2.5 })), RangeError);
+  assert.throws(() => E.measureFilterAliasing(detail, Object.assign({}, FAST, { frames: 1.5 })), RangeError);
+});
+
+test('lab: band thresholds must stay ordered', () => {
+  assert.throws(() => E.measureFilterAliasing(detail, Object.assign({}, FAST, { nearMax: 4, midMax: 2 })), RangeError);
+});

@@ -73,6 +73,20 @@
     return [channel(full.slice(0, 2)), channel(full.slice(2, 4)), channel(full.slice(4, 6))];
   }
 
+  function parseSeedQuery(search) {
+    if (typeof search !== 'string' || search.charAt(0) !== '?') return null;
+    let params;
+    try {
+      params = new URLSearchParams(search);
+    } catch (err) {
+      return null;
+    }
+    const raw = params.get('seed');
+    if (raw === null || !/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return n > 0 && Number.isFinite(n) ? n >>> 0 : null;
+  }
+
   function rgbString(c, alpha) {
     return alpha === undefined
       ? 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')'
@@ -1366,9 +1380,10 @@
         if (v === null) return;
         const bh = (v / top) * plotH;
         const x = gx0 + mi * (bw + gap);
+        const label = m.name + ' ' + g.label + ' ' + v.toFixed(2) + '. Activate to select this mode.';
         s += '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - bh).toFixed(1) + '" width="' + bw.toFixed(1) +
           '" height="' + Math.max(1, bh).toFixed(1) + '" fill="' + anisoColor(m.key) + '" data-mode="' + m.key +
-          '" data-band="' + g.key + '" tabindex="0"><title>' + esc(m.name + ' ' + g.label + ' ' + v.toFixed(2)) + '</title></rect>';
+          '" data-band="' + g.key + '" tabindex="0" role="button" aria-label="' + esc(label) + '"><title>' + esc(m.name + ' ' + g.label + ' ' + v.toFixed(2)) + '</title></rect>';
       });
       s += '<text x="' + (padL + gi * groupW + groupW / 2).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="12" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.ink) + '">' + g.label + '</text>';
     });
@@ -1420,9 +1435,9 @@
     rows.forEach(function (r, i) {
       if (i % 4 !== 0 && i !== rows.length - 1) return;
       s += '<circle cx="' + px(i).toFixed(1) + '" cy="' + pyL(r.meanLambda || 0).toFixed(1) + '" r="3" fill="' + rgbString(pal.cyan) +
-        '" data-row="' + r.y + '" data-series="lambda" tabindex="0"><title>Row ' + r.y + ': lambda ' + (r.meanLambda || 0).toFixed(2) + '</title></circle>';
+        '" data-row="' + r.y + '" data-series="lambda" tabindex="0" role="button" aria-label="Show row ' + r.y + ' footprint details"><title>Row ' + r.y + ': lambda ' + (r.meanLambda || 0).toFixed(2) + '</title></circle>';
       s += '<circle cx="' + px(i).toFixed(1) + '" cy="' + pyA(r.meanAnisotropy || 0).toFixed(1) + '" r="3" fill="' + rgbString(pal.vermilion) +
-        '" data-row="' + r.y + '" data-series="anisotropy" tabindex="0"><title>Row ' + r.y + ': anisotropy ' + (r.meanAnisotropy || 0).toFixed(1) + '</title></circle>';
+        '" data-row="' + r.y + '" data-series="anisotropy" tabindex="0" role="button" aria-label="Show row ' + r.y + ' footprint details"><title>Row ' + r.y + ': anisotropy ' + (r.meanAnisotropy || 0).toFixed(1) + '</title></circle>';
     });
     s += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">row ' + rows[0].y + ' (horizon)</text>';
     s += '<text x="' + (W - 8) + '" y="' + (H - 6) + '" text-anchor="end" font-size="11" font-family="' + pal.fontMono + '" fill="' + rgbString(pal.inkSoft) + '">row ' + rows[rows.length - 1].y + ' (car)</text>';
@@ -1516,8 +1531,7 @@
 
     /* A bookmark decodes before the pyramid exists so the texture seed applies;
        a malformed or hostile hash decodes to null and is ignored. */
-    const params = new URLSearchParams(win.location && win.location.search ? win.location.search : '');
-    const wanted = parseInt(params.get('seed'), 10);
+    const wanted = parseSeedQuery(win.location && win.location.search ? win.location.search : '');
     let bookmark = null;
     if (LAB && win.location && typeof win.location.hash === 'string') {
       bookmark = LAB.decodeBookmark(win.location.hash);
@@ -1540,7 +1554,7 @@
     }
     imageData = ctx.createImageData(VIEW_W, VIEW_H);
 
-    buildTrack(bookmark ? bookmark.trackSeed : (wanted > 0 ? wanted : DEFAULT_SEED));
+    buildTrack(bookmark ? bookmark.trackSeed : (wanted === null ? DEFAULT_SEED : wanted));
     newRace('pace', true);
     const spec = bookmark ? labModeSpec(bookmark.mode) : null;
     setMode(spec && spec.engineMode >= 0 ? spec.engineMode : E.SAMPLE_TRILINEAR);
@@ -1611,7 +1625,14 @@
         const key = event.target && event.target.dataset ? event.target.dataset.mode : null;
         if (key) selectAnisoMode(key);
       });
-      $('footprintChart').addEventListener('click', function (event) {
+      $('rmseChart').addEventListener('keydown', function (event) {
+        if (event.code !== 'Enter' && event.code !== 'Space') return;
+        const key = event.target && event.target.dataset ? event.target.dataset.mode : null;
+        if (!key) return;
+        event.preventDefault();
+        selectAnisoMode(key);
+      });
+      const showFootprintRow = function (event) {
         const d = event.target && event.target.dataset ? event.target.dataset : null;
         if (!d || d.row === undefined || !state.anisoLab) return;
         const row = state.anisoLab.rows.find(function (r) { return r.y === Number(d.row); });
@@ -1619,6 +1640,14 @@
           $('anisoNote').textContent = 'Row ' + row.y + ' reads mean lambda ' + (row.meanLambda || 0).toFixed(2) +
             ' with a footprint ' + (row.meanAnisotropy || 0).toFixed(1) + ' times longer than wide.';
         }
+      };
+      $('footprintChart').addEventListener('click', showFootprintRow);
+      $('footprintChart').addEventListener('keydown', function (event) {
+        if (event.code !== 'Enter' && event.code !== 'Space') return;
+        const d = event.target && event.target.dataset ? event.target.dataset : null;
+        if (!d || d.row === undefined) return;
+        event.preventDefault();
+        showFootprintRow(event);
       });
       $('btnAnisoJson').addEventListener('click', function () { exportBrief('json'); });
       $('btnAnisoCsv').addEventListener('click', function () { exportBrief('csv'); });

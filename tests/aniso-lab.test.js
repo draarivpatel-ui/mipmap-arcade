@@ -1574,3 +1574,60 @@ test('a hostile seed string through the track table click is rejected cleanly', 
   env.elements.trackBody.emit('click', { target: { dataset: { seed: '__proto__' } } });
   assert.equal(app.state.seed, 0, 'a non numeric seed coerces to zero, never NaN');
 });
+
+test('base64url rejects non canonical trailing bits instead of accepting aliased tokens', () => {
+  assert.equal(L.base64UrlDecode('-w') !== null, true, 'canonical one byte form still decodes');
+  assert.equal(L.base64UrlDecode('-x'), null, 'the unused low four bits must be zero');
+  assert.equal(L.base64UrlDecode('-_8') !== null, true, 'canonical two byte form still decodes');
+  assert.equal(L.base64UrlDecode('-_9'), null, 'the unused low two bits must be zero');
+});
+
+test('csv cells neutralize whitespace padded spreadsheet formulas', () => {
+  assert.equal(L.csvCell(' =SUM(1)'), "' =SUM(1)");
+  assert.equal(L.csvCell('  +cmd'), "'  +cmd");
+});
+
+test('parseSeedQuery rejects trailing junk and fractional seeds instead of truncating them', () => {
+  assert.equal(L.parseSeedQuery('?seed=7junk'), null);
+  assert.equal(L.parseSeedQuery('?seed=7.5'), null);
+  assert.equal(L.parseSeedQuery('?seed=+7'), null);
+  assert.equal(L.parseSeedQuery('?seed=0007'), 7);
+});
+
+test('measure: fractional pixel, sample and frame counts are rejected instead of skewing means', () => {
+  assert.throws(() => L.measureAnisoAliasing(E, detail, Object.assign({}, FAST, { width: 64.5 })), RangeError);
+  assert.throws(() => L.measureAnisoAliasing(E, detail, Object.assign({}, FAST, { height: 36.5 })), RangeError);
+  assert.throws(() => L.measureAnisoAliasing(E, detail, Object.assign({}, FAST, { supersample: 2.5 })), RangeError);
+  assert.throws(() => L.measureAnisoAliasing(E, detail, Object.assign({}, FAST, { frames: 1.5 })), RangeError);
+});
+
+test('measure: band thresholds must stay ordered', () => {
+  assert.throws(() => L.measureAnisoAliasing(E, detail, Object.assign({}, FAST, { nearMax: 4, midMax: 2 })), RangeError);
+});
+
+test('anisotropic sampling rejects a non positive or fractional tap count', () => {
+  const out = [0, 0, 0, 0];
+  const jac = { dudx: 0.01, dvdx: 0, dudy: 0, dvdy: 0.01 };
+  for (const bad of [0, -1, 2.5, NaN, Infinity]) {
+    assert.throws(() => L.sampleAnisotropic(E, detail, 0.4, 0.4, jac, bad, out), RangeError, String(bad));
+  }
+});
+
+test('svg chart markers are keyboard operable buttons, not focus only click targets', () => {
+  const { env, app } = boot();
+  app.runAnisoLab();
+  assert.match(env.elements.rmseChart.innerHTML, /role="button"/);
+  assert.match(env.elements.rmseChart.innerHTML, /aria-label="Point Near/);
+  const modeEvent = env.elements.rmseChart.emit('keydown', { code: 'Enter', target: { dataset: { mode: 'bilinear' } } });
+  assert.equal(modeEvent.defaultPrevented, true);
+  assert.equal(app.state.mode, E.SAMPLE_BILINEAR);
+  assert.match(env.elements.footprintChart.innerHTML, /role="button"/);
+  const rowEvent = env.elements.footprintChart.emit('keydown', { code: 'Space', target: { dataset: { row: '18' } } });
+  assert.equal(rowEvent.defaultPrevented, true);
+  assert.match(env.elements.anisoNote.textContent, /Row 18 reads mean lambda/);
+});
+
+test('the seed query in the page rejects trailing junk instead of truncating it', () => {
+  assert.equal(boot({ search: '?seed=7junk' }).app.state.seed, 2026);
+  assert.equal(boot({ search: '?seed=7.5' }).app.state.seed, 2026);
+});

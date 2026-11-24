@@ -35,6 +35,18 @@
     return v < lo ? lo : (v > hi ? hi : v);
   }
 
+  function finiteChannel(v) {
+    const n = +v;
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function validateStepSeconds(dt) {
+    if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) {
+      throw new RangeError('the physics timestep must be a finite positive number of seconds');
+    }
+    return dt;
+  }
+
   function lerp(a, b, t) {
     return a + (b - a) * t;
   }
@@ -449,12 +461,27 @@
 
   const DEFAULT_SURFACE = { gripScale: 1, extraDrag: 0 };
 
+  /* Direct physics callers get the same fail-safe input contract as the race
+     replay path: non finite channels are zero, analog channels are clamped, and
+     malformed or missing input coasts instead of throwing or leaking NaN. */
+  function sanitizeVehicleInput(input) {
+    const source = input && typeof input === 'object' ? input : {};
+    return {
+      steer: clamp(finiteChannel(source.steer), -1, 1),
+      throttle: clamp(finiteChannel(source.throttle), 0, 1),
+      brake: clamp(finiteChannel(source.brake), 0, 1),
+      drift: !!source.drift
+    };
+  }
+
   /**
    * One fixed step. Yaw uses semi-implicit Euler (new rate first, then heading from the new rate).
    * Position and velocity use the RK2 midpoint method.
    * input: { steer, throttle, brake, drift }.
    */
   function stepVehiclePhysics(v, input, dt, surface) {
+    validateStepSeconds(dt);
+    input = sanitizeVehicleInput(input);
     const P = VEHICLE;
     const surf = surface || DEFAULT_SURFACE;
     const c0 = Math.cos(v.heading);
@@ -998,7 +1025,7 @@
         color[1] = neutral[1];
         color[2] = neutral[2];
       } else {
-        heatColor(l / maxLevel, ramp, color);
+        heatColor(l / Math.max(1, maxLevel), ramp, color);
       }
       const o = i * 4;
       heat[o] = color[0];
@@ -1294,7 +1321,7 @@
 
   /** Advances one fixed step and returns the events it produced. */
   function stepRace(race, rawInput, dt) {
-    const step = dt || FIXED_DT;
+    const step = validateStepSeconds(dt === undefined ? FIXED_DT : dt);
     const events = [];
     const input = quantizeInput(rawInput);
     /* The log is the ghost: frames after the finish are automatic braking, not
@@ -1521,6 +1548,36 @@
     return [(camX + z) * cfg.textureScale, (-lateral) * cfg.textureScale];
   }
 
+  const LAB_NUMERIC_FIELDS = ['width', 'height', 'horizonY', 'focal', 'cameraHeight', 'textureScale',
+    'supersample', 'frames', 'stepPerFrame', 'nearMax', 'midMax'];
+  const LAB_INTEGER_FIELDS = ['width', 'height', 'supersample', 'frames'];
+
+  /* Pixel counts, sample counts and frame counts are discrete. Rejecting
+     fractional values keeps the loop counts and the RMSE denominators in exact
+     agreement instead of silently inflating or deflating the measured means. */
+  function validateLabConfig(cfg) {
+    for (let i = 0; i < LAB_NUMERIC_FIELDS.length; i++) {
+      const key = LAB_NUMERIC_FIELDS[i];
+      if (typeof cfg[key] !== 'number' || !Number.isFinite(cfg[key])) {
+        throw new RangeError('lab config ' + key + ' must be a finite number');
+      }
+    }
+    for (let i = 0; i < LAB_INTEGER_FIELDS.length; i++) {
+      const key = LAB_INTEGER_FIELDS[i];
+      if (!Number.isInteger(cfg[key]) || cfg[key] < 1) {
+        throw new RangeError('lab config ' + key + ' must be a positive integer');
+      }
+    }
+    if (!(cfg.focal > 0)) throw new RangeError('focal must be positive');
+    if (!(cfg.cameraHeight > 0)) throw new RangeError('cameraHeight must be positive');
+    if (!(cfg.textureScale > 0)) throw new RangeError('textureScale must be positive');
+    if (!(cfg.horizonY >= 0 && cfg.horizonY < cfg.height - 1)) {
+      throw new RangeError('horizonY must leave at least one ground row');
+    }
+    if (cfg.nearMax > cfg.midMax) throw new RangeError('nearMax must not exceed midMax');
+    return cfg;
+  }
+
   /**
    * Measures how far each sampling mode lands from a box-filtered reference.
    * The reference averages supersample x supersample nearest samples of level 0
@@ -1531,10 +1588,7 @@
    * of a texel, which is what the eye sees as shimmer. Deterministic.
    */
   function measureFilterAliasing(pyramid, options) {
-    const cfg = Object.assign({}, LAB_DEFAULTS, options || {});
-    if (!(cfg.horizonY >= 0 && cfg.horizonY < cfg.height - 1)) {
-      throw new RangeError('horizonY must leave at least one ground row');
-    }
+    const cfg = validateLabConfig(Object.assign({}, LAB_DEFAULTS, options || {}));
     const base = pyramid.levels[0];
     const W = cfg.width;
     const rows = [];

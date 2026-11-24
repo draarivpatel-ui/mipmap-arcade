@@ -136,7 +136,9 @@
     return s;
   }
 
-  /* Fail closed: any character outside the alphabet or a bad length gives null. */
+  /* Fail closed: any character outside the alphabet, a bad length, or non-zero
+     trailing bits gives null. The trailing-bit check keeps exactly one textual
+     form for each byte string, which strict bookmark verification depends on. */
   function base64UrlDecode(text) {
     if (typeof text !== 'string' || text.length === 0 || text.length % 4 === 1) return null;
     const vals = [];
@@ -145,6 +147,8 @@
       if (v < 0) return null;
       vals.push(v);
     }
+    if (text.length % 4 === 2 && (vals[vals.length - 1] & 0x0F) !== 0) return null;
+    if (text.length % 4 === 3 && (vals[vals.length - 1] & 0x03) !== 0) return null;
     const out = [];
     for (let i = 0; i < vals.length; i += 4) {
       const a = vals[i];
@@ -318,6 +322,9 @@
    * (dudx, dvdx, dudy, dvdy); texel lengths come from the level 0 size.
    */
   function sampleAnisotropic(E, pyramid, u, v, jac, maxTaps, out) {
+    if (!Number.isInteger(maxTaps) || maxTaps < 1 || maxTaps > 64) {
+      throw new RangeError('maxTaps must be an integer from 1 to 64');
+    }
     const base = pyramid.levels[0];
     const ax = jac.dudx * base.width;
     const ay = jac.dvdx * base.height;
@@ -378,6 +385,12 @@
       }
     }
     if (!(cfg.width >= 1 && cfg.height >= 1)) throw new RangeError('the lab frame must be at least 1 by 1');
+    const integerFields = ['width', 'height', 'supersample', 'frames'];
+    for (let i = 0; i < integerFields.length; i++) {
+      const key = integerFields[i];
+      if (!Number.isInteger(cfg[key])) throw new RangeError('lab config ' + key + ' must be an integer');
+    }
+    if (cfg.nearMax > cfg.midMax) throw new RangeError('nearMax must not exceed midMax');
     if (!(cfg.focal > 0)) throw new RangeError('focal must be positive');
     if (!(cfg.cameraHeight > 0)) throw new RangeError('cameraHeight must be positive');
     if (!(cfg.textureScale > 0)) throw new RangeError('textureScale must be positive');
@@ -653,7 +666,7 @@
   function csvCell(v) {
     let s = v === null || v === undefined ? '' : String(v);
     const numeric = s !== '' && Number.isFinite(Number(s));
-    if (!numeric && /^[=+\-@\t]/.test(s)) s = "'" + s;
+    if (!numeric && /^[\s=+\-@]/.test(s)) s = "'" + s;
     if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -811,7 +824,9 @@
     } catch (err) {
       return null;
     }
-    const n = parseInt(params.get('seed'), 10);
+    const raw = params.get('seed');
+    if (raw === null || !/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
     return n > 0 && Number.isFinite(n) ? n >>> 0 : null;
   }
 

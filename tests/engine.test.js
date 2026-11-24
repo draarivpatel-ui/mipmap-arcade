@@ -1988,3 +1988,52 @@ test('inputLog stops growing once the race finishes', () => {
   for (let i = 0; i < 50; i++) E.stepRace(race, { steer: 0, throttle: 1, brake: 0, drift: false }, E.FIXED_DT);
   assert.equal(race.inputLog.length, len, 'post-finish frames are not logged');
 });
+
+test('vehicle physics rejects invalid timesteps before touching the car', () => {
+  for (const bad of [0, -E.FIXED_DT, NaN, Infinity, -Infinity]) {
+    const v = E.createVehicle(3, 4, 0.25);
+    const before = { x: v.x, y: v.y, heading: v.heading, vx: v.vx, vy: v.vy, omega: v.omega };
+    assert.throws(() => E.stepVehiclePhysics(v, { steer: 0, throttle: 1, brake: 0, drift: false }, bad), RangeError, String(bad));
+    assert.deepEqual({ x: v.x, y: v.y, heading: v.heading, vx: v.vx, vy: v.vy, omega: v.omega }, before);
+  }
+});
+
+test('race stepping rejects invalid timesteps before advancing the race', () => {
+  for (const bad of [0, -E.FIXED_DT, NaN, Infinity, -Infinity]) {
+    const race = E.createRace(7);
+    const tick = race.tick;
+    const logged = race.inputLog.length;
+    const x = race.car.x;
+    assert.throws(() => E.stepRace(race, { steer: 0, throttle: 1, brake: 0, drift: false }, bad), RangeError, String(bad));
+    assert.equal(race.tick, tick);
+    assert.equal(race.inputLog.length, logged);
+    assert.equal(race.car.x, x);
+  }
+});
+
+test('vehicle physics clamps hostile direct input channels consistently with race inputs', () => {
+  const clean = E.createVehicle(0, 0, 0);
+  const hostile = E.createVehicle(0, 0, 0);
+  E.stepVehiclePhysics(clean, { steer: 1, throttle: 1, brake: 0, drift: true }, E.FIXED_DT);
+  E.stepVehiclePhysics(hostile, { steer: 99, throttle: 7, brake: -2, drift: 1 }, E.FIXED_DT);
+  for (const key of ['x', 'y', 'heading', 'vx', 'vy', 'omega', 'speed', 'slip', 'drifting']) {
+    assert.equal(hostile[key], clean[key], key);
+  }
+});
+
+test('vehicle physics turns non finite direct input channels into zero input', () => {
+  const zero = E.createVehicle(0, 0, 0);
+  const hostile = E.createVehicle(0, 0, 0);
+  E.stepVehiclePhysics(zero, { steer: 0, throttle: 0, brake: 0, drift: false }, E.FIXED_DT);
+  E.stepVehiclePhysics(hostile, { steer: Infinity, throttle: NaN, brake: -Infinity, drift: false }, E.FIXED_DT);
+  for (const key of ['x', 'y', 'heading', 'vx', 'vy', 'omega', 'speed', 'slip']) {
+    assert.equal(hostile[key], zero[key], key);
+  }
+});
+
+test('a one by one pyramid still renders a deterministic heat colour instead of NaN', () => {
+  const target = E.createRenderTarget(1, 1);
+  target.lod[0] = 0;
+  const heat = E.renderHeatmap(target, [[10, 20, 30], [40, 50, 60], [70, 80, 90]], [1, 2, 3], 0);
+  assert.deepEqual(Array.from(heat.slice(0, 3)), [10, 20, 30]);
+});

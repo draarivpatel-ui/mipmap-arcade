@@ -1037,3 +1037,8 @@ test('filter lab: export writes a JSON file through a temporary link when the br
   assert.ok(link, 'the temporary link is removed after the click');
   app.stop();
 });
+
+test('the skip link target is focusable and touch controls form a labelled group', () => {
+  assert.match(html, /<section id="arcade"[^>]*tabindex="-1"/);
+  assert.match(html, /<div class="touch-controls"[^>]*role="group"[^>]*aria-label="On-screen controls"/);
+});

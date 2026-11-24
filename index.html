@@ -46,7 +46,7 @@
       <h1 id="title">LodZero</h1>
     </section>
 
-    <section id="arcade" class="arcade" aria-label="Game and engine inspector">
+    <section id="arcade" class="arcade" aria-label="Game and engine inspector" tabindex="-1">
       <div class="stage">
         <div class="viewport" id="viewport" tabindex="0" aria-describedby="keys-help">
           <canvas id="view" width="480" height="270" role="img" aria-label="Chase camera view of a racing track rendered by a software rasterizer. The right side of the split shows a level of detail heatmap."></canvas>
@@ -74,7 +74,7 @@
         </div>
         <p id="keys-help" class="keys-help">Steer with A and D or the arrow keys. W accelerates, S brakes. Hold Space to drift, release to boost. Keys 1, 2 and 3 pick the sampling mode, L runs the filter lab. P toggles the pace car, M mutes, R restarts. Press any driving key to take over from the pace car. The arrow keys always drive; every letter and number key can be turned off below.</p>
         <label class="keys-toggle"><input type="checkbox" id="chkShortcuts" checked> Letter and number shortcuts <span class="keys-toggle-note">(clears W, A, S, D, Space, 1, 2, 3, P, M, R and L)</span></label>
-        <div class="touch-controls" id="touch" aria-label="On-screen controls">
+        <div class="touch-controls" id="touch" role="group" aria-label="On-screen controls">
           <button type="button" class="touch-btn" data-touch="left" aria-label="Steer left">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
           </button>
