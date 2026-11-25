@@ -12,6 +12,7 @@
   --ink-2: #4A4F54;
   --rule: #CFC9B8;
   --vermilion: #D94E28;
+  --vermilion-action: #DF5530;
   --vermilion-ink: #B03A19;
   --cyan: #0D7490;
   --cyan-ink: #0A5C73;
@@ -73,16 +74,6 @@ body {
   font-size: 1rem;
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
 
 a {
@@ -631,8 +622,8 @@ main {
 }
 
 .btn-primary {
-  background: var(--vermilion);
-  border-color: var(--vermilion);
+  background: var(--vermilion-action);
+  border-color: var(--vermilion-action);
   color: var(--ink);
 }
 
@@ -1122,4 +1113,14 @@ main {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

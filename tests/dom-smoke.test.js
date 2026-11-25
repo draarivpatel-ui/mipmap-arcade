@@ -169,6 +169,7 @@ test('colour literals live only in the token block', () => {
   assert.equal(tokens.paper.toUpperCase(), '#F6F4EE');
   assert.equal(tokens.ink.toUpperCase(), '#141618');
   assert.equal(tokens.vermilion.toUpperCase(), '#D94E28');
+  assert.equal(tokens['vermilion-action'].toUpperCase(), '#DF5530');
   assert.equal(tokens.cyan.toUpperCase(), '#0D7490');
 });
 
@@ -200,6 +201,7 @@ test('layout guards: overflow clip, minmax tracks and reduced motion handling', 
   assert.ok(grids.length >= 6);
   grids.forEach((g) => assert.equal(/(^|[\s,(])1fr/.test(g.replace(/minmax\((?:[^()]+|\([^()]*\))*\)/g, '')), false, g));
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.ok(css.indexOf('@media (prefers-reduced-motion: reduce)') > css.lastIndexOf('transition:'), 'reduced-motion override must follow transition rules');
   assert.match(css, /:focus-visible/);
   assert.match(css, /@media \(max-width: 30rem\)/);
   assert.match(css, /@media \(pointer: coarse\)/);
