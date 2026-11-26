@@ -1631,3 +1631,12 @@ test('the seed query in the page rejects trailing junk instead of truncating it'
   assert.equal(boot({ search: '?seed=7junk' }).app.state.seed, 2026);
   assert.equal(boot({ search: '?seed=7.5' }).app.state.seed, 2026);
 });
+
+
+test('batch4 csv guard covers invisible unicode prefixes and numeric negatives', () => {
+  for (const input of ['\u200b=cmd', '\ufeff=cmd', '\u00a0=cmd', '\u2060@cmd', ' \u200b\t=cmd']) {
+    const out = L.csvCell(input);
+    assert.ok(out.startsWith("'") || out.startsWith("\"'"), input + ' -> ' + out);
+  }
+  assert.ok(!String(L.csvCell(-12.5)).includes("'"));
+});

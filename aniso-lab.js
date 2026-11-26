@@ -666,7 +666,7 @@
   function csvCell(v) {
     let s = v === null || v === undefined ? '' : String(v);
     const numeric = s !== '' && Number.isFinite(Number(s));
-    if (!numeric && /^[\s=+\-@]/.test(s)) s = "'" + s;
+    if (!numeric && /^[\s\p{Cf}\p{Cc}]*[=+\-@\t\r]/u.test(s)) s = "'" + s;
     if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
