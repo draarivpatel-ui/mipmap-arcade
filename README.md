@@ -96,13 +96,14 @@ Then visit http://localhost:8080. Add `?seed=7` to the address to start on a dif
 node --test
 ```
 
-Node 20 or newer. There is nothing to install. 426 tests in five files:
+Node 20 or newer. There is nothing to install. 427 tests in six files:
 
 - `tests/engine.test.js` (138): the PRNG against an independent reference, the mip pyramid and filters, the Jacobian, the spatial hash, SAT collision, vehicle physics, track generation, the rasterizer, the ghost format, race rules and the pace car.
 - `tests/filter-lab.test.js` (14): the aliasing metrics, including exact-zero and flat-texture invariants, band ordering, filter ranking, determinism and the magnification equality above.
 - `tests/wcag-shortcuts.test.js` (18): the letter and digit keyboard toggle, roving tabindex on the sampling radios, and the text-field guard.
 - `tests/dom-smoke.test.js` (72): runs `app.js` against a small stand-in document and scans the HTML and CSS for the project's design rules, including the lab controls, the L shortcut and the JSON export.
 - `tests/aniso-lab.test.js` (184): the five mode comparator against the engine lab numbers, the track comparator's ghost determinism, SHA-256 known answers, digest parity across the export surfaces, CSV formula escaping, the fail-closed bookmark codec, hostile numeric inputs and the full page wiring including bookmark restore.
+- `tests/static-integrity.test.cjs` (1): duplicate id, ARIA target, local asset, offline runtime, print and focus regression coverage.
 
 ## License
 

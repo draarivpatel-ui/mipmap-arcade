@@ -31,6 +31,11 @@
   --heat-2: #D94E28;
   --heat-neutral: #ECE8DC;
   --divider: #141618;
+  --print-paper: #FFFFFF;
+  --print-paper-soft: #F4F4F4;
+  --print-ink: #111111;
+  --print-ink-soft: #333333;
+  --print-rule: #999999;
 
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -1123,4 +1128,22 @@ main {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+@media print {
+  @page { margin: 0.5in; }
+  :root {
+    --paper: var(--print-paper); --paper-2: var(--print-paper); --paper-3: var(--print-paper-soft);
+    --ink: var(--print-ink); --ink-2: var(--print-ink-soft); --rule: var(--print-rule);
+  }
+  body { background: var(--paper) !important; color: var(--ink) !important; }
+  .skip-link, .top-nav, .touch-controls, .segmented, .button-row, .split-control,
+  .keys-toggle, button, input, select, textarea { display: none !important; }
+  .masthead, main, .footer { padding-left: 0 !important; padding-right: 0 !important; }
+  .intro, .arcade, .lab-grid, .how-grid { display: block !important; }
+  .stage { position: static !important; }
+  .panel, .lab, .viewport { break-inside: avoid; }
+  .lab-table-wrap { overflow: visible !important; }
+  .lab-table { font-size: 8pt !important; }
+  canvas, svg { max-width: 100% !important; height: auto !important; }
 }
