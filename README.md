@@ -2,7 +2,7 @@
 
 LodZero is an arcade racer and a small software rasterizer workbench, written from scratch in plain JavaScript. There is no game engine, no graphics library and no framework. The page has zero dependencies, no build step and no network requests.
 
-Play it: https://aariv.me/mipmap-arcade/
+Play it: https://aariv.xyz/mipmap-arcade/
 
 The road you drive on is a texture. While you race you can switch the texture filter between point, bilinear and trilinear mipmapping, and slide a split across the screen to see a heatmap of the mip level each pixel is reading. A second lab measures two anisotropic modes beside them, compares five deterministic track seeds, and exports the whole report with a SHA-256 fingerprint.
 
